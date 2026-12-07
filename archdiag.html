@@ -255,47 +255,13 @@ const subLines=n=>String(n.sub||'').split('\n').map(s=>s.trim()).filter(Boolean)
 function nsize(n){const L=subLines(n);let w=tw(n.name||' ',14,700);for(const l of L)w=Math.max(w,tw(l,12,400));return{w:Math.max(132,Math.ceil(w)+66),h:L.length?36+16*L.length:52}}
 const ctr=n=>{const z=nsize(n);return{x:n.x+z.w/2,y:n.y+z.h/2}};
 function edge(n,t){const z=nsize(n),c=ctr(n),dx=t.x-c.x,dy=t.y-c.y;if(!dx&&!dy)return c;const s=Math.min((z.w/2+3)/Math.abs(dx||1e-9),(z.h/2+3)/Math.abs(dy||1e-9));return{x:c.x+dx*s,y:c.y+dy*s}}
-function freeGeom(l){
+function geom(l){
  const A=nById(l.a),B=nById(l.b);if(!A||!B)return null;
  const a=ctr(A),b=ctr(B),dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy)||1,nx=-dy/len,ny=dx/len,bend=+l.bend||0;
  const m={x:(a.x+b.x)/2,y:(a.y+b.y)/2},c={x:m.x+nx*bend*2,y:m.y+ny*bend*2},pa=edge(A,bend?c:b),pb=edge(B,bend?c:a);
  const d=bend?`M${f1(pa.x)} ${f1(pa.y)}Q${f1(c.x)} ${f1(c.y)} ${f1(pb.x)} ${f1(pb.y)}`:`M${f1(pa.x)} ${f1(pa.y)}L${f1(pb.x)} ${f1(pb.y)}`;
  const mid=bend?{x:.25*pa.x+.5*c.x+.25*pb.x,y:.25*pa.y+.5*c.y+.25*pb.y}:{x:(pa.x+pb.x)/2,y:(pa.y+pb.y)/2};
  return{d,mid,m,nx,ny};
-}
-
-const routeOf=l=>l.route||S.route||'orth';
-function geom(l){return routeOf(l)==='orth'?orthGeom(l):freeGeom(l)}
-function boxOf(n){const z=nsize(n);return{x0:n.x,y0:n.y,x1:n.x+z.w,y1:n.y+z.h,w:z.w,h:z.h,cx:n.x+z.w/2,cy:n.y+z.h/2}}
-function orthPlan(l){
- const A=nById(l.a),B=nById(l.b);if(!A||!B||A===B)return null;const a=boxOf(A),b=boxOf(B);
- const gx=Math.max(a.x0,b.x0)-Math.min(a.x1,b.x1),gy=Math.max(a.y0,b.y0)-Math.min(a.y1,b.y1);
- if(gy>=40||gy>=gx){const ov=[Math.max(a.x0,b.x0),Math.min(a.x1,b.x1)],dn=b.cy>a.cy;return{A,B,a,b,vert:true,sa:dn?'b':'t',sb:dn?'t':'b',straight:ov[1]-ov[0]>=30,ov}}
- const ov=[Math.max(a.y0,b.y0),Math.min(a.y1,b.y1)],rt=b.cx>a.cx;return{A,B,a,b,vert:false,sa:rt?'r':'l',sb:rt?'l':'r',straight:ov[1]-ov[0]>=20,ov};
-}
-function slot(node,side,l){
- const list=[];for(const k of S.links){if(routeOf(k)!=='orth'||(k.a!==node.id&&k.b!==node.id))continue;const P=orthPlan(k);if(!P)continue;const mine=k.a===node.id;if((mine?P.sa:P.sb)!==side)continue;const o=mine?P.b:P.a;list.push({k,key:side==='t'||side==='b'?o.cx:o.cy})}
- list.sort((p,q)=>p.key-q.key||(p.k.id<q.k.id?-1:1));const i=Math.max(0,list.findIndex(e=>e.k===l)),n=Math.max(1,list.length),bx=boxOf(node);
- return side==='t'||side==='b'?bx.x0+bx.w*.15+bx.w*.7*(i+1)/(n+1):bx.y0+bx.h*.15+bx.h*.7*(i+1)/(n+1);
-}
-function elbowBase(k){const P=orthPlan(k);if(!P||P.straight)return null;const A=P.a,B=P.b;
- if(P.vert){const ya=P.sa==='b'?A.y1+2:A.y0-2,yb=P.sb==='t'?B.y0-2:B.y1+2;return{vert:true,m:(ya+yb)/2,lo:Math.min(A.cx,B.cx)-A.w/2,hi:Math.max(A.cx,B.cx)+A.w/2}}
- const xa=P.sa==='r'?A.x1+2:A.x0-2,xb=P.sb==='l'?B.x0-2:B.x1+2;return{vert:false,m:(xa+xb)/2,lo:Math.min(A.cy,B.cy)-A.h/2,hi:Math.max(A.cy,B.cy)+A.h/2}}
-function laneOff(l){const me=elbowBase(l);if(!me)return 0;const grp=[];
- for(const k of S.links){if(routeOf(k)!=='orth'||k.bend)continue;const o=k===l?me:elbowBase(k);if(!o||o.vert!==me.vert||Math.abs(o.m-me.m)>20||o.hi<me.lo||o.lo>me.hi)continue;grp.push(k)}
- if(grp.length<2)return 0;grp.sort((p,q)=>p.id<q.id?-1:1);return(grp.indexOf(l)-(grp.length-1)/2)*14}
-function orthGeom(l){
- const P=orthPlan(l);if(!P)return null;const{a,b}=P,bend=+l.bend||0;
- if(P.vert){
-  const ya=P.sa==='b'?a.y1+2:a.y0-2,yb=P.sb==='t'?b.y0-2:b.y1+2;
-  if(P.straight){const c=Math.max(P.ov[0]+12,Math.min(P.ov[1]-12,slot(P.A,P.sa,l))),x=Math.max(P.ov[0]+12,Math.min(P.ov[1]-12,c+bend));return{d:`M${f1(x)} ${f1(ya)}V${f1(yb)}`,mid:{x,y:(ya+yb)/2},m:{x:c,y:0},nx:1,ny:0}}
-  const xa=slot(P.A,P.sa,l),xb=slot(P.B,P.sb,l),m0=(ya+yb)/2+(bend?0:laneOff(l)),my=m0+bend;
-  return{d:`M${f1(xa)} ${f1(ya)}V${f1(my)}H${f1(xb)}V${f1(yb)}`,mid:{x:(xa+xb)/2,y:my},m:{x:0,y:m0},nx:0,ny:1};
- }
- const xa=P.sa==='r'?a.x1+2:a.x0-2,xb=P.sb==='l'?b.x0-2:b.x1+2;
- if(P.straight){const c=Math.max(P.ov[0]+10,Math.min(P.ov[1]-10,slot(P.A,P.sa,l))),y=Math.max(P.ov[0]+10,Math.min(P.ov[1]-10,c+bend));return{d:`M${f1(xa)} ${f1(y)}H${f1(xb)}`,mid:{x:(xa+xb)/2,y},m:{x:0,y:c},nx:0,ny:1}}
- const ya=slot(P.A,P.sa,l),yb=slot(P.B,P.sb,l),m0=(xa+xb)/2+(bend?0:laneOff(l)),mx=m0+bend;
- return{d:`M${f1(xa)} ${f1(ya)}H${f1(mx)}V${f1(yb)}H${f1(xb)}`,mid:{x:mx,y:(ya+yb)/2},m:{x:m0,y:0},nx:1,ny:0};
 }
 function tbox(t){const L=String(t.text||'').split('\n'),sz=+t.size||14;let w=0;for(const l of L)w=Math.max(w,tw(l||' ',sz,600));return{x:t.x,y:t.y,w,h:sz*1.35*L.length}}
 const legH=()=>40+24*usedTypes().length;
@@ -333,7 +299,7 @@ function lSVG(l,ex){
  o+=`<path d="${G.d}" stroke="${T.c}" stroke-width="${T.w}" fill="none"${T.dash?` stroke-dasharray="${T.dash}"`:''}${mk}/>`;
  if(T.dbl)o+=`<path d="${G.d}" stroke="#fff" stroke-width="${T.w-3.4}" fill="none"/>`;
  if(l.label)o+=`<text x="${f1(G.mid.x)}" y="${f1(G.mid.y)}" text-anchor="middle" dominant-baseline="central" font-size="12.5" font-weight="700" fill="${T.c}" stroke="#fff" stroke-width="5" stroke-linejoin="round" paint-order="stroke">${esc(l.label)}</text>`;
- if(s)o+=`<circle cx="${f1(G.mid.x)}" cy="${f1(G.mid.y+(l.label?16:0))}" r="7" fill="#ffe600" stroke="#141413" stroke-width="1.5" data-h="bend" data-id="${l.id}"><title>拖曳移動這條線</title></circle>`;
+ if(s)o+=`<circle cx="${f1(G.mid.x)}" cy="${f1(G.mid.y+(l.label?16:0))}" r="7" fill="#ffe600" stroke="#141413" stroke-width="1.5" data-h="bend" data-id="${l.id}"><title>拖曳把線拉彎</title></circle>`;
  return o+'</g>';
 }
 function nSVG(n,ex){
@@ -377,6 +343,7 @@ function world(ex){
   if(drag&&drag.t!=='conn')pn.clear();if(drag&&drag.t==='conn')pn.add(drag.from);
   for(const id of pn){const n=nById(id);if(n)o+=ports(n)}
   if(drag&&drag.t==='conn'&&drag.p){const n=nById(drag.from);if(n){const a=edge(n,drag.p);o+=`<line x1="${f1(a.x)}" y1="${f1(a.y)}" x2="${f1(drag.p.x)}" y2="${f1(drag.p.y)}" stroke="${LT[curLT].c}" stroke-width="2.5" stroke-dasharray="6 4" pointer-events="none"/>`}}
+  if(drag&&drag.t==='move'&&drag.moved){if(drag.gx!=null)o+=`<line x1="${drag.gx}" y1="-30000" x2="${drag.gx}" y2="30000" stroke="#e0006f" stroke-width="${1/V.k}" stroke-dasharray="4 4" pointer-events="none"/>`;if(drag.gy!=null)o+=`<line x1="-30000" y1="${drag.gy}" x2="30000" y2="${drag.gy}" stroke="#e0006f" stroke-width="${1/V.k}" stroke-dasharray="4 4" pointer-events="none"/>`}
   if(drag&&drag.t==='marq'){const r=mrect();o+=`<rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" fill="#ffe600" fill-opacity=".18" stroke="#141413" stroke-dasharray="5 4" stroke-width="${1/V.k}" pointer-events="none"/>`}
  }
  return o;
@@ -391,7 +358,7 @@ function render(){
  posBar();status();
 }
 function status(){
- $('#st').textContent=drag&&drag.t==='conn'?'放到另一台設備上就會連線':sel.length>1?`已選 ${sel.length} 個 · Ctrl+G 框成站點`:'空白處拖曳＝框選 · 右鍵拖曳或按住空白鍵＝平移 · 滾輪＝縮放 · 右鍵＝選單';
+ $('#st').textContent=drag&&drag.t==='conn'?'放到另一台設備上就會連線':sel.length>1?`已選 ${sel.length} 個 · Ctrl+G 框成站點`:'拖設備時靠近另一台會自動對齊（出現粉紅虛線）· 空白處拖曳＝框選 · 右鍵拖曳＝平移 · 滾輪＝縮放';
 }
 
 /* ---------- history & storage ---------- */
@@ -426,10 +393,10 @@ $('#zOut').onclick=()=>{const r=rect();zoomAt(1/1.2,r.width/2,r.height/2)};
 const snap=(v,e)=>e&&e.altKey?v:Math.round(v/10)*10;
 function addNodeAt(it,p){
  const n={id:uid('n'),libId:it.id,cat:it.cat,name:it.name,sub:'',count:1,note:'',x:0,y:0},z=nsize(n);
- n.x=snap(p.x-z.w/2);n.y=snap(p.y-z.h/2);S.nodes.push(n);sel=['node:'+n.id];commit();render();bar();return n;
+ n.x=snap(p.x)-z.w/2;n.y=snap(p.y)-z.h/2;S.nodes.push(n);sel=['node:'+n.id];commit();render();bar();return n;
 }
 function addLink(a,b){
- if(a===b)return;let same=S.links.filter(l=>(l.a===a&&l.b===b)||(l.a===b&&l.b===a)).length;let off=routeOf({})==='orth'?0:([0,32,-32,64,-64,96,-96][same]||0);
+ if(a===b)return;const same=S.links.filter(l=>(l.a===a&&l.b===b)||(l.a===b&&l.b===a)).length,off=[0,32,-32,64,-64,96,-96][same]||0;
  const l={id:uid('k'),a,b,type:curLT,label:'',bend:off,arrow:'none'};S.links.push(l);sel=['link:'+l.id];commit();return l;
 }
 function delSel(){
@@ -482,7 +449,7 @@ cv.addEventListener('contextmenu',e=>e.preventDefault());
 cv.addEventListener('dragstart',e=>e.preventDefault());
 cv.addEventListener('selectstart',e=>e.preventDefault());
 cv.addEventListener('pointerdown',e=>{
- touched=true;hideCtx();try{const sl=getSelection();if(sl&&sl.rangeCount)sl.removeAllRanges()}catch(_){}if(e.button!==2)e.preventDefault();closeMenus();
+ touched=true;hideCtx();closeMenus();try{const sl=getSelection();if(sl&&sl.rangeCount)sl.removeAllRanges()}catch(_){}if(e.button!==2)e.preventDefault();
  {const ae=document.activeElement;if(ae&&ae!==document.body&&ae.blur)ae.blur()}
  try{cv.setPointerCapture(e.pointerId)}catch(_){}
  if(e.button===2){const t=hit(e);drag={t:'pan',cx:e.clientX,cy:e.clientY,vx:V.x,vy:V.y,right:true,moved:false,tk:t&&(t.dataset.k||(t.dataset.h==='gmove'?'group':t.dataset.h)),tid:t&&t.dataset.id,p:toW(e)};return}
@@ -503,7 +470,7 @@ cv.addEventListener('pointerdown',e=>{
   items=groupItems(items);
  }else if(k==='link'){sel=e.shiftKey?[...sel,'link:'+id]:['link:'+id];render();bar();return}
  else{if(!e.shiftKey)sel=[];drag={t:'marq',x0:p.x,y0:p.y,x1:p.x,y1:p.y,base:[...sel]};render();bar();return}
- drag={t:'move',p0:p,items,moved:false};render();bar();
+ drag={t:'move',p0:p,items,moved:false,prim:k==='node'?find('node',id):null};render();bar();
 });
 function groupItems(items){
  const seen=new Set(items.map(i=>i.o));
@@ -520,7 +487,14 @@ cv.addEventListener('pointermove',e=>{
  if(!drag){const t=e.target.closest('[data-k=node],[data-h=port]'),hid=t?t.dataset.id:null;if(hid!==hover){hover=hid;render()}return}
  const p=toW(e);
  if(drag.t==='pan'){const dx=e.clientX-drag.cx,dy=e.clientY-drag.cy;if(Math.abs(dx)+Math.abs(dy)>4){drag.moved=true;cv.classList.add('pan')}V.x=drag.vx+dx;V.y=drag.vy+dy;VP.setAttribute('transform',`translate(${f1(V.x)} ${f1(V.y)}) scale(${V.k})`);posBar();return}
- if(drag.t==='move'){const dx=p.x-drag.p0.x,dy=p.y-drag.p0.y;if(Math.abs(dx)+Math.abs(dy)>2)drag.moved=true;if(!drag.moved)return;for(const it of drag.items){it.o.x=snap(it.x0+dx,e);it.o.y=snap(it.y0+dy,e)}render();return}
+ if(drag.t==='move'){const dx=p.x-drag.p0.x,dy=p.y-drag.p0.y;if(Math.abs(dx)+Math.abs(dy)>2)drag.moved=true;if(!drag.moved)return;
+  const P=drag.prim;drag.gx=drag.gy=null;
+  if(P&&!e.altKey){const pi=drag.items.find(i=>i.o===P),z=nsize(P),cx=pi.x0+dx+z.w/2,cy=pi.y0+dy+z.h/2,tol=9/V.k,mv=new Set(drag.items.map(i=>i.o));let bx=null,by=null;
+   for(const o of S.nodes){if(mv.has(o))continue;const oz=nsize(o),ox=o.x+oz.w/2,oy=o.y+oz.h/2;if(Math.abs(ox-cx)<tol&&(bx===null||Math.abs(ox-cx)<Math.abs(bx-cx)))bx=ox;if(Math.abs(oy-cy)<tol&&(by===null||Math.abs(oy-cy)<Math.abs(by-cy)))by=oy}
+   const ax=(bx!==null?bx:Math.round(cx/10)*10)-cx,ay=(by!==null?by:Math.round(cy/10)*10)-cy;drag.gx=bx;drag.gy=by;
+   for(const it of drag.items){it.o.x=Math.round((it.x0+dx+ax)*10)/10;it.o.y=Math.round((it.y0+dy+ay)*10)/10}}
+  else for(const it of drag.items){it.o.x=snap(it.x0+dx,e);it.o.y=snap(it.y0+dy,e)}
+  render();return}
  if(drag.t==='conn'){drag.p=p;const el=document.elementFromPoint(e.clientX,e.clientY),t=el&&el.closest&&el.closest('[data-k=node],[data-h=port]');drag.over=t&&t.dataset.id!==drag.from?t.dataset.id:null;render();return}
  if(drag.t==='bend'){const l=find('link',drag.id),G=geom(l);if(G){l.bend=Math.round((p.x-G.m.x)*G.nx+(p.y-G.m.y)*G.ny);if(Math.abs(l.bend)<8)l.bend=0;drag.moved=true;render()}return}
  if(drag.t==='gres'){const g=find('group',drag.id);g.w=Math.max(120,snap(drag.w0+p.x-drag.p0.x,e));g.h=Math.max(80,snap(drag.h0+p.y-drag.p0.y,e));drag.moved=true;render();return}
@@ -562,7 +536,7 @@ function bar(){
   if(k==='node')o=`<div class="r"><input data-f="name" value="${esc(x.name)}" size="12" aria-label="名稱" title="名稱"><input data-f="subx" value="${esc(subLines(x).join(' | '))}" size="16" placeholder="副標，如 VIOS | DB01" aria-label="副標（用 | 分行）" title="副標，用 | 分行"><span class="step" title="數量"><button data-a="cm" aria-label="減少">−</button><span>×${Math.max(1,x.count|0)}</span><button data-a="cp" aria-label="增加">＋</button></span><select data-f="cat" aria-label="類別" title="類別">${catOpts(x.cat)}</select><button data-a="dup">複製</button><button class="danger" data-a="del">刪除</button></div>`;
   else if(k==='link'){
    o=`<div class="r">${Object.entries(LT).map(([t,T])=>`<button data-a="lt" data-v="${t}" class="chip${x.type===t?' on':''}"><i style="background:${T.c}"></i>${T.s}</button>`).join('')}</div>
-   <div class="r"><input data-f="label" value="${esc(x.label)}" size="14" placeholder="線上文字，如 ×6、16G" aria-label="線上文字"><button data-a="route">線型：${{orth:'直角',straight:'斜線',curve:'弧線'}[routeOf(x)]}</button><button data-a="arrow">箭頭：${{none:'無',end:'→',both:'↔'}[x.arrow]||'無'}</button>${x.bend?'<button data-a="straight">重設位置</button>':''}<button data-a="rev">反轉</button><button class="danger" data-a="del">刪除</button><span class="lbl">拖線上的黃點可移動線</span></div>`;
+   <div class="r"><input data-f="label" value="${esc(x.label)}" size="14" placeholder="線上文字，如 ×6、16G" aria-label="線上文字"><button data-a="arrow">箭頭：${{none:'無',end:'→',both:'↔'}[x.arrow]||'無'}</button>${x.bend?'<button data-a="straight">拉直</button>':''}<button data-a="rev">反轉</button><button class="danger" data-a="del">刪除</button><span class="lbl">拖線中間的黃點可拉彎</span></div>`;
   }
   else if(k==='group')o=`<div class="r"><input data-f="title" value="${esc(x.title)}" size="12" aria-label="站點名稱">${Object.entries(GC).map(([c,v])=>`<button data-a="gc" data-v="${c}" class="dot${x.color===c?' on':''}" style="background:${v[0]}" aria-label="${v[1]}"></button>`).join('')}<button class="danger" data-a="del" title="只刪框，設備保留">刪除框</button></div>`;
   else if(k==='text')o=`<div class="r"><input data-f="textx" value="${esc(String(x.text).split('\n').join(' | '))}" size="18" aria-label="文字（用 | 分行）"><select data-f="size" aria-label="字級">${[12,14,18,24,32].map(s=>`<option value="${s}"${+x.size===s?' selected':''}>${s}px</option>`).join('')}</select><button data-a="dup">複製</button><button class="danger" data-a="del">刪除</button></div>`;
@@ -596,7 +570,6 @@ FB.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)retur
  if(a==='cm'||a==='cp'){x.count=Math.max(1,Math.min(999,(x.count|0)+(a==='cp'?1:-1)));return done()}
  if(a==='arrow'){x.arrow={none:'end',end:'both',both:'none'}[x.arrow]||'end';return done()}
  if(a==='straight'){x.bend=0;return done()}
- if(a==='route'){const r=routeOf(x),nx={orth:'straight',straight:'curve',curve:'orth'}[r];x.route=nx;x.bend=nx==='curve'?60:0;return done()}
  if(a==='rev'){[x.a,x.b]=[x.b,x.a];x.bend=-x.bend;return done()}
 });
 
@@ -609,11 +582,11 @@ function openCtx(d,cx,cy){
  const multi=sel.length>1;
  if(multi)items=[['group','框成站點','Ctrl+G'],['dup','複製','Ctrl+D'],'-',['del','刪除','Del']];
  else if(k==='node')items=[['edit','改名稱、副標','雙擊'],['dup','複製一份','Ctrl+D'],'-',['del','刪除','Del']];
- else if(k==='link')items=[['editl','改類型、線上文字',''],['straight','重設線的位置',''],['rev','反轉方向',''],'-',['del','刪除','Del']];
+ else if(k==='link')items=[['editl','改類型、線上文字',''],['straight','拉直',''],['rev','反轉方向',''],'-',['del','刪除','Del']];
  else if(k==='group')items=[['editg','改站點名稱',''],'-',['del','刪除框（保留設備）','']];
  else if(k==='text')items=[['editt','改文字',''],['dup','複製一份',''],'-',['del','刪除','Del']];
  else if(k==='legend')items=[['del','隱藏圖例','']];
- else{sel=[];bar();items=[['qa','在這裡加設備…','雙擊'],['tx','在這裡加文字',''],'-',['fit','全圖','F'],['allorth','全部線改成直角',''],...(!S.legend.show?[['leg','顯示圖例','']]:[]),['grid',grid?'隱藏點格':'顯示點格','']]}
+ else{sel=[];bar();items=[['qa','在這裡加設備…','雙擊'],['tx','在這裡加文字',''],'-',['fit','全圖','F'],...(!S.legend.show?[['leg','顯示圖例','']]:[]),['grid',grid?'隱藏點格':'顯示點格','']]}
  CX.innerHTML=items.map(i=>i==='-'?'<hr>':`<button data-c="${i[0]}"><span>${i[1]}</span><kbd>${i[2]}</kbd></button>`).join('');
  CX._p=d.p;CX.hidden=false;
  CX.style.left=Math.min(cx,innerWidth-CX.offsetWidth-8)+'px';CX.style.top=Math.min(cy,innerHeight-CX.offsetHeight-8)+'px';
@@ -623,7 +596,6 @@ CX.addEventListener('click',e=>{const b=e.target.closest('[data-c]');if(!b)retur
  else if(c==='edit')focusBar('name');else if(c==='editl')focusBar('label');else if(c==='editg')focusBar('title');else if(c==='editt')focusBar('textx');
  else if(c==='straight'&&x){x.bend=0;commit();render();bar()}else if(c==='rev'&&x){[x.a,x.b]=[x.b,x.a];x.bend=-x.bend;commit();render()}
  else if(c==='qa')quickAt(CX._p);else if(c==='tx')addTextAt(CX._p);else if(c==='fit')fit();
- else if(c==='allorth'){S.route='orth';S.links.forEach(l=>{delete l.route;l.bend=0});commit();render();bar();toast('全部改成直角線')}
  else if(c==='leg'){S.legend.show=true;commit();render()}else if(c==='grid'){grid=!grid;render()}
 });
 document.addEventListener('pointerdown',e=>{if(!CX.hidden&&!CX.contains(e.target))hideCtx();if(!e.target.closest('.menu'))closeMenus()});
@@ -776,7 +748,6 @@ function cmd(c){
  if(c==='open')$('#fOpen').click();
  if(c==='save')saveCloud();if(c==='saveas')saveCloud(true);if(c==='savejson')saveJSON();
  if(c==='json')jsonModal();
- 
  if(c==='png')exportPNG();
  if(c==='svg')saveFile(fname('svg'),exportSVG());
 }
@@ -825,10 +796,10 @@ function docJSON(){const used=new Set(S.nodes.map(n=>n.libId));return JSON.strin
 function saveJSON(){saveFile(fname('json'),docJSON())}
 function normalize(d){
  const s=blank(),str=v=>v==null?'':String(v),num=(v,z=0)=>Number.isFinite(+v)?+v:z;
- s.title=str(d.title);if(['orth','straight','curve'].includes(d.route))s.route=d.route;
+ s.title=str(d.title);
  s.nodes=(d.nodes||[]).map(n=>({id:str(n.id)||uid('n'),libId:n.libId?str(n.libId):null,cat:CATS[n.cat]?n.cat:guess(str(n.name)),name:str(n.name),sub:str(n.sub),count:Math.max(1,parseInt(n.count)||1),note:str(n.note),x:num(n.x),y:num(n.y)}));
  const ids=new Set(s.nodes.map(n=>n.id));
- s.links=(d.links||[]).filter(l=>ids.has(str(l.a))&&ids.has(str(l.b))).map(l=>({id:str(l.id)||uid('k'),a:str(l.a),b:str(l.b),type:LT[l.type]?l.type:'other',label:str(l.label),bend:num(l.bend),arrow:['none','end','both'].includes(l.arrow)?l.arrow:'none',...(['orth','straight','curve'].includes(l.route)?{route:l.route}:{})}));
+ s.links=(d.links||[]).filter(l=>ids.has(str(l.a))&&ids.has(str(l.b))).map(l=>({id:str(l.id)||uid('k'),a:str(l.a),b:str(l.b),type:LT[l.type]?l.type:'other',label:str(l.label),bend:num(l.bend),arrow:['none','end','both'].includes(l.arrow)?l.arrow:'none'}));
  s.groups=(d.groups||[]).map(g=>({id:str(g.id)||uid('g'),title:str(g.title),x:num(g.x),y:num(g.y),w:Math.max(60,num(g.w,300)),h:Math.max(60,num(g.h,200)),color:GC[g.color]?g.color:'gray'}));
  s.texts=(d.texts||[]).map(t=>({id:str(t.id)||uid('t'),x:num(t.x),y:num(t.y),text:str(t.text),size:num(t.size,14)}));
  if(d.legend)s.legend={x:num(d.legend.x,40),y:num(d.legend.y,40),show:d.legend.show!==false};
