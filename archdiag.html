@@ -147,7 +147,7 @@ ul.keys{padding-left:18px;margin:6px 0;font-size:14px}ul.keys li{margin:5px 0}
  <button id="bGal" class="gal">圖庫</button>
  <button id="bSaveC" title="Ctrl+S">儲存</button>
  <div class="menu"><button id="bFile">檔案 ▾</button><div class="dd" id="ddFile" hidden>
-  <button data-cmd="save">存到圖庫<small>Ctrl+S</small></button><button data-cmd="saveas">另存成新的一張…</button><button data-cmd="new">開新圖</button><hr><button data-cmd="savejson">下載 JSON 檔（備份）</button><button data-cmd="open">開啟 JSON 檔…</button><button data-cmd="json">複製／貼上 JSON 文字</button></div></div>
+  <button data-cmd="save">存到圖庫<small>Ctrl+S</small></button><button data-cmd="saveas">另存成新的一張…</button><button data-cmd="new">開新圖</button><hr><button data-cmd="open">開啟 JSON 檔…</button><button data-cmd="savejson">另存 JSON 檔…</button><button data-cmd="json">複製／貼上 JSON 文字</button></div></div>
  <button id="bUndo" title="Ctrl+Z">復原</button>
  <button id="bRedo" title="Ctrl+Y">重做</button>
  <div class="tw"><input class="ttl" id="ttl" aria-label="圖名" placeholder="未命名（點這裡改圖名）"><span id="svst" class="svst"></span></div>
@@ -221,7 +221,7 @@ const TIER={power:0,server:0,virt:0,other:0,san:1,net:1,storage:2,nas:2};
 /* ---------- state ---------- */
 let S,lib=[],hist=[],hi=-1,sel=[],curLT='fc',drag=null,hover=null,addPoint=null,addSeq=0,spaceDown=false,view='lib',libTab='all',grid=true;
 const V={x:0,y:0,k:1};
-let DL=null,DB=null,UID=null,curId=null,dirty=false,saving=false,againSave=false,savedAt=null,touched=false,autoT=0;
+let FH=null,DL=null,DB=null,UID=null,curId=null,dirty=false,saving=false,againSave=false,savedAt=null,touched=false,autoT=0;
 try{if(window.claude&&typeof window.claude.use==='function'){window.claude.use('downloads').then(d=>{DL=d}).catch(()=>{});Promise.all([window.claude.use('db'),window.claude.use('user')]).then(async([d,u])=>{if(d&&u){try{UID=await u.id()}catch(e){}}if(d&&UID){DB=d;dbReady()}else svst()}).catch(()=>svst())}}catch(e){}
 
 const DEFLIB=[['power','S1022'],['power','S922'],['power','S924'],['power','E1050'],
@@ -604,7 +604,7 @@ document.addEventListener('pointerdown',e=>{if(!CX.hidden&&!CX.contains(e.target
 document.addEventListener('keydown',e=>{
  const inField=/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName),mod=e.ctrlKey||e.metaKey,K=e.key.toLowerCase();
  if(e.key==='Escape'){hideCtx();closeMenus();if(!$('#modal').hidden){closeModal();return}if(inField){e.target.blur();return}sel=[];drag=null;render();bar();return}
- if(mod&&K==='s'){e.preventDefault();DB?saveCloud():saveJSON();return}
+ if(mod&&K==='s'){e.preventDefault();DB?saveCloud():saveToFile();return}
  if(inField||!$('#modal').hidden)return;
  if(mod&&K==='z'){e.preventDefault();e.shiftKey?redo():undo();return}
  if(mod&&K==='y'){e.preventDefault();redo();return}
@@ -745,13 +745,13 @@ $('#bExp').onclick=()=>{const h=$('#ddExp').hidden;closeMenus();$('#ddExp').hidd
 document.querySelectorAll('[data-cmd]').forEach(b=>b.onclick=()=>{closeMenus();cmd(b.dataset.cmd)});
 function cmd(c){
  if(c==='new')guard(()=>loadState(blank()));
- if(c==='open')$('#fOpen').click();
- if(c==='save')saveCloud();if(c==='saveas')saveCloud(true);if(c==='savejson')saveJSON();
+ if(c==='open')openFile();
+ if(c==='save')saveCloud();if(c==='saveas')saveCloud(true);if(c==='savejson')saveToFile(true);
  if(c==='json')jsonModal();
  if(c==='png')exportPNG();
  if(c==='svg')saveFile(fname('svg'),exportSVG());
 }
-function loadState(s,id){S=s;curId=id||null;sel=[];hist=[];hi=-1;commit();restore();setClean(!!id);fit()}
+function loadState(s,id){S=s;curId=id||null;FH=null;sel=[];hist=[];hi=-1;commit();restore();setClean(!!id);fit()}
 $('#bUndo').onclick=undo;$('#bRedo').onclick=redo;$('#bFit').onclick=fit;
 $('#bText').onclick=()=>addTextAt(viewCenter());
 $('#ttl').addEventListener('input',e=>{S.title=e.target.value;touched=true});$('#ttl').addEventListener('change',commit);
@@ -840,7 +840,8 @@ $('#bHelp').onclick=()=>modal(`<h3>怎麼用</h3><ul class="keys">
  <li><b>彎線</b>：點一條線，拖中間的黃點。</li>
  <li><b>右鍵</b>：點一下開選單；按住右鍵拖曳可以平移畫面。滾輪縮放。</li>
  <li><b>表格</b>：左上切到「表格」，用打字的方式加站點、設備、連線，按「整齊排列」自動排版。</li>
- <li><b>圖庫</b>：按「儲存」取個名字（例如：客戶名稱），之後任何電腦打開這個網址，按「圖庫」就能點開繼續改。存過的圖會自動儲存。「檔案 → 下載 JSON 檔」可以另外備份。</li>
+ <li><b>圖庫</b>：按「儲存」取個名字（例如：客戶名稱），之後任何電腦打開這個網址，按「圖庫」就能點開繼續改。存過的圖會自動儲存。</li>
+ <li><b>存成 JSON 檔</b>：用「檔案 → 開啟 JSON 檔」打開的圖，改完按「儲存」或 <kbd>Ctrl+S</kbd> 會直接寫回原本那個檔案（Chrome、Edge；第一次會問你是否允許）。新畫的圖第一次按儲存會讓你選存放位置和檔名。</li>
  <li>快捷鍵：<kbd>Ctrl+Z</kbd>/<kbd>Ctrl+Y</kbd>、<kbd>Ctrl+D</kbd> 複製、<kbd>Ctrl+A</kbd> 全選、<kbd>Del</kbd> 刪除、<kbd>F</kbd> 全圖、方向鍵微調、<kbd>Alt</kbd>+拖曳不對齊格線。</li></ul><div class="mact"><span class="sp"></span><button class="pri" data-x="no">知道了</button></div>`,true);
 
 
@@ -850,7 +851,7 @@ const ecode=e=>`（錯誤代碼：${(e&&e.code)||'unknown'}）`;
 const fmtT=iso=>{try{const d=new Date(iso);return d.toLocaleString('zh-TW',{year:'numeric',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false})}catch(e){return''}};
 function svst(t,warn){const el=$('#svst');
  if(t){el.textContent=t;el.classList.toggle('warn',!!warn);return}
- if(!DB){el.textContent='本機草稿';el.title='雲端圖庫在 Claude 的網址開啟時才能用';el.classList.remove('warn');return}
+ if(!DB){if(FH){el.textContent=dirty?'有變更，還沒存檔':'已存到 '+FH.name;el.classList.toggle('warn',dirty);el.title='按「儲存」或 Ctrl+S 直接寫回這個 JSON 檔';return}el.textContent='本機草稿';el.title='按「儲存」選一個地方存成 JSON 檔';el.classList.remove('warn');return}
  if(!curId){el.textContent='尚未存到圖庫';el.classList.add('warn');el.title='按「儲存」把這張存進圖庫';return}
  el.classList.toggle('warn',dirty);el.textContent=dirty?'有變更，自動儲存中…':'已儲存'+(savedAt?' '+savedAt.toLocaleTimeString('zh-TW',{hour:'2-digit',minute:'2-digit',hour12:false}):'');el.title='';
 }
@@ -877,6 +878,9 @@ function saveCloud(asNew){
 }
 function guard(fn){
  if(curId&&DB){if(dirty)doSave();fn();return}
+ if(!DB){if(!S.nodes.length||!touched||!dirty){fn();return}
+  modal(`<h3>目前這張有變更還沒存檔</h3><p class="hint">要先存起來嗎？不存的話，這次的修改會被換掉。</p><div class="mact"><button data-x="drop" class="danger">不存，直接換</button><span class="sp"></span><button data-x="no">取消</button><button class="pri" data-x="save">先存檔</button></div>`);
+  $('#mbody').onclick=async e=>{const b=e.target.closest('[data-x]');if(!b)return;const x=b.dataset.x;closeModal();if(x==='drop')fn();if(x==='save'&&await saveToFile())fn()};return}
  if(!S.nodes.length||!touched){fn();return}
  modal(`<h3>目前這張還沒存到圖庫</h3><p class="hint">要先存起來嗎？不存的話，這張的內容會被換掉。</p><div class="mact"><button data-x="drop" class="danger">不存，直接換</button><span class="sp"></span><button data-x="no">取消</button><button class="pri" data-x="save">先存起來</button></div>`);
  $('#mbody').onclick=e=>{const b=e.target.closest('[data-x]');if(!b)return;const x=b.dataset.x;closeModal();
@@ -915,7 +919,23 @@ async function dbReady(){
  if(curId){if(dirty)markDirty();}
  if(!touched)gallery();
 }
-$('#bGal').onclick=gallery;$('#bSaveC').onclick=()=>DB?saveCloud():saveJSON();
+$('#bGal').onclick=gallery;$('#bSaveC').onclick=()=>DB?saveCloud():saveToFile();
+/* ---------- save straight back into the opened JSON file (Chrome / Edge) ---------- */
+const FSA=typeof window.showOpenFilePicker==='function'&&typeof window.showSaveFilePicker==='function';
+const FTYPES=[{description:'架構圖 JSON',accept:{'application/json':['.json']}}];
+async function openFile(){
+ if(FSA){try{const[h]=await window.showOpenFilePicker({types:FTYPES});const txt=await(await h.getFile()).text();if(loadDoc(txt)){FH=h;dirty=false;svst()}return}
+  catch(e){if(e&&e.name==='AbortError')return}}
+ $('#fOpen').click();
+}
+async function saveToFile(as){
+ const data=docJSON();
+ if(FSA){try{let h=FH;if(!h||as)h=await window.showSaveFilePicker({suggestedName:FH&&!as?FH.name:fname('json'),types:FTYPES});
+   const w=await h.createWritable();await w.write(data);await w.close();FH=h;dirty=false;savedAt=new Date();svst();toast('已儲存到 '+h.name);return true}
+  catch(e){if(e&&e.name==='AbortError')return false;if(e&&e.name==='NotAllowedError'){toast('沒有允許寫入檔案，這次改用下載');}}}
+ saveJSON();dirty=false;svst();return true;
+}
+addEventListener('beforeunload',e=>{if(!DB&&FH&&dirty){e.preventDefault();e.returnValue=''}});
 
 /* ---------- boot ---------- */
 let saved=null;try{saved=JSON.parse(lsGet('archdiag-v1')||'null')}catch(e){}
